@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent IA OBS Tracker</title>
+  <style>
+    :root {
+      --accent: #0d9488;
+      --bg: rgba(17, 20, 26, 0.88);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f8fafc;
+      --muted: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+    }
+    .wrap {
+      width: 100%;
+      height: 100%;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+    }
+    .theme-minimal .card {
+      background: rgba(15, 23, 42, 0.72);
+      border-left-width: 3px;
+      border-radius: 6px;
+    }
+    .theme-gaming .card {
+      background: rgba(10, 12, 18, 0.92);
+      border: 2px solid var(--accent);
+      border-radius: 12px;
+    }
+    .head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .stat {
+      font-size: 28px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .bar-track {
+      width: 100%;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.45s ease;
+      border-radius: 999px;
+    }
+    .score-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      text-align: center;
+    }
+    .team-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .team-score {
+      font-size: 34px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .vs {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .custom-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+    }
+    .custom-item {
+      display: flex;
+      flex-direction: column;
+    }
+    .custom-k { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .custom-v { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div id="wrap" class="wrap theme-broadcast">
+    <div id="card" class="card">
+      <div class="title" id="t-title">Cargando tracker...</div>
+      <div id="t-body"></div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      const id = decodeURIComponent(parts[parts.length - 1] || '');
+      const wrap = document.getElementById('wrap');
+      const titleEl = document.getElementById('t-title');
+      const bodyEl = document.getElementById('t-body');
+      let latestRecord = null;
+
+      function esc(val) {
+        return String(val ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      function formatSeconds(sec) {
+        const total = Math.max(0, Math.floor(sec));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const pad = (n) => String(n).padStart(2, '0');
+        return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+      }
+
+      function render(rec) {
+        if (!rec) return;
+        document.title = rec.title || rec.id;
+        document.documentElement.style.setProperty('--accent', rec.accentColor || '#0d9488');
+        wrap.className = 'wrap theme-' + (rec.theme || 'broadcast');
+        titleEl.textContent = rec.title || rec.id;
+
+        const d = rec.data || {};
+        if (rec.type === 'goal') {
+          const cur = Number(d.current ?? 0);
+          const target = Math.max(1, Number(d.target ?? 100));
+          const pct = Math.min(100, Math.max(0, Math.round((cur / target) * 100)));
+          const unit = d.unit ? ' ' + esc(d.unit) : '';
+          bodyEl.innerHTML = `
+            <div class="head">
+              <div class="stat">${cur}${unit} / ${target}${unit}</div>
+              <div class="subtitle">${pct}%</div>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+            ${d.subtitle ? `<div class="subtitle">${esc(d.subtitle)}</div>` : ''}
+          `;
+        } else if (rec.type === 'counter') {
+          const cur = Number(d.current ?? 0);
+          const unit = d.unit ? ' ' + esc(d.unit) : '';
+          bodyEl.innerHTML = `
+            <div class="stat">${cur}${unit}</div>
+            ${d.subtitle ? `<div class="subtitle">${esc(d.subtitle)}</div>` : ''}
+          `;
+        } else if (rec.type === 'scoreboard') {
+          bodyEl.innerHTML = `
+            <div class="score-grid">
+              <div><div class="team-name">${esc(d.leftLabel || 'Local')}</div><div class="team-score">${Number(d.leftScore ?? 0)}</div></div>
+              <div class="vs">VS</div>
+              <div><div class="team-name">${esc(d.rightLabel || 'Visitante')}</div><div class="team-score">${Number(d.rightScore ?? 0)}</div></div>
+            </div>
+            ${d.subtitle ? `<div class="subtitle">${esc(d.subtitle)}</div>` : ''}
+          `;
+        } else if (rec.type === 'timer') {
+          let sec = Number(d.seconds ?? 0);
+          const countDown = d.countDown !== false;
+          if (d.running && d.startedAt) {
+            const elapsed = (Date.now() - Date.parse(d.startedAt)) / 1000;
+            sec = countDown ? sec - elapsed : sec + elapsed;
+          }
+          bodyEl.innerHTML = `
+            <div class="stat">${formatSeconds(sec)}</div>
+            ${d.subtitle ? `<div class="subtitle">${esc(d.subtitle)}</div>` : ''}
+          `;
+        } else {
+          const items = Array.isArray(d.items) ? d.items : Object.entries(d).map(([label, value]) => ({ label, value }));
+          bodyEl.innerHTML = `<div class="custom-list">${items.map((it) => `<div class="custom-item"><span class="custom-k">${esc(it.label)}</span><span class="custom-v">${esc(it.value)}</span></div>`).join('')}</div>`;
+        }
+      }
+
+      async function poll() {
+        if (!id) return;
+        try {
+          const res = await fetch('/api/trackers/' + encodeURIComponent(id), { cache: 'no-store' });
+          if (res.ok) {
+            latestRecord = await res.json();
+            render(latestRecord);
+          }
+        } catch {}
+      }
+
+      poll();
+      setInterval(poll, 1000);
+      setInterval(() => {
+        if (latestRecord && latestRecord.type === 'timer' && latestRecord.data && latestRecord.data.running) {
+          render(latestRecord);
+        }
+      }, 250);
+    })();
+  </script>
+</body>
+</html>

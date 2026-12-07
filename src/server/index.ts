@@ -3,13 +3,14 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { getGraphicsDir, loadConfig, maskConfig, saveConfig, type ProviderId } from '../config.js';
+import { getGraphicsDir, getTrackersDir, loadConfig, maskConfig, saveConfig, type ProviderId } from '../config.js';
 import { GraphicsStore } from '../graphics/store.js';
 import { ObsActionSchema, executeActions, validateActions } from '../obs/actions.js';
 import { withObs } from '../obs/client.js';
 import { getObsInventory } from '../obs/inventory.js';
 import { captureObsScreenshot } from '../obs/screenshot.js';
 import { getAllProvidersHealth, getProvider } from '../providers/registry.js';
+import { TrackerStore } from '../trackers/store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -17,6 +18,7 @@ const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
 const PUBLIC_DIR = join(PROJECT_ROOT, 'public');
 
 const graphicsStore = new GraphicsStore(getGraphicsDir());
+const trackerStore = new TrackerStore(getTrackersDir());
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   const body = JSON.stringify(payload);
@@ -112,6 +114,10 @@ export async function startServer() {
       }
       if (method === 'GET' && pathname.startsWith('/graphic/')) {
         await sendStaticFile(res, join(PUBLIC_DIR, 'graphic.html'), 'text/html');
+        return;
+      }
+      if (method === 'GET' && pathname.startsWith('/tracker/')) {
+        await sendStaticFile(res, join(PUBLIC_DIR, 'tracker.html'), 'text/html');
         return;
       }
 
@@ -236,9 +242,17 @@ export async function startServer() {
 
         const output = await withObs(config.obs, async (obs) => {
           const inventory = await getObsInventory(obs);
-          const result = await executeActions(obs, parsed.actions, inventory, graphicsStore, serverBaseUrl, {
-            allowProgramMutation: parsed.allowProgramMutation,
-          });
+          const result = await executeActions(
+            obs,
+            parsed.actions,
+            inventory,
+            graphicsStore,
+            trackerStore,
+            serverBaseUrl,
+            {
+              allowProgramMutation: parsed.allowProgramMutation,
+            },
+          );
           const refreshedInventory = await getObsInventory(obs);
           return { result, inventory: refreshedInventory };
         });
@@ -273,6 +287,40 @@ export async function startServer() {
         const body = await readJsonBody(req);
         const version = typeof body.version === 'number' ? body.version : undefined;
         const record = await graphicsStore.restore(id, version);
+        sendJson(res, 200, record);
+        return;
+      }
+
+      if (method === 'GET' && pathname === '/api/trackers') {
+        const list = await trackerStore.list();
+        sendJson(res, 200, { trackers: list });
+        return;
+      }
+
+      if (method === 'GET' && pathname.startsWith('/api/trackers/')) {
+        const id = decodeURIComponent(pathname.slice('/api/trackers/'.length));
+        const record = await trackerStore.get(id);
+        if (!record) {
+          sendJson(res, 404, { error: `Tracker "${id}" no encontrado.` });
+          return;
+        }
+        sendJson(res, 200, record);
+        return;
+      }
+
+      if (method === 'POST' && pathname.startsWith('/api/trackers/')) {
+        const id = decodeURIComponent(pathname.slice('/api/trackers/'.length));
+        const body = await readJsonBody(req);
+        const record = await trackerStore.patch(id, {
+          delta: typeof body.delta === 'number' ? body.delta : undefined,
+          title: typeof body.title === 'string' ? body.title : undefined,
+          accentColor: typeof body.accentColor === 'string' ? body.accentColor : undefined,
+          theme:
+            body.theme === 'broadcast' || body.theme === 'minimal' || body.theme === 'gaming'
+              ? body.theme
+              : undefined,
+          data: body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : undefined,
+        });
         sendJson(res, 200, record);
         return;
       }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GraphicsStore, sanitizeGraphicId } from '../graphics/store.js';
+import { TrackerStore } from '../trackers/store.js';
 import type { ObsClient } from './client.js';
 import type { ObsInventory } from './inventory.js';
 
@@ -105,8 +106,75 @@ export const ObsActionSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('output_control'),
-    target: z.enum(['stream', 'record', 'virtualcam']),
+    target: z.enum(['stream', 'record', 'virtualcam', 'replaybuffer']),
     action: z.enum(['start', 'stop']),
+  }),
+  z.object({
+    kind: z.literal('set_bitrate'),
+    videoBitrateKbps: z.number().int().min(50).max(300000).optional(),
+    audioBitrateKbps: z.number().int().min(32).max(320).optional(),
+  }),
+  z.object({
+    kind: z.literal('set_profile'),
+    profileName: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal('set_scene_collection'),
+    collectionName: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal('set_transition'),
+    transitionName: z.string().min(1).optional(),
+    durationMs: z.number().int().min(50).max(20000).optional(),
+  }),
+  z.object({
+    kind: z.literal('set_record_directory'),
+    directory: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal('set_audio_monitor'),
+    source: z.string().min(1),
+    monitorType: z.enum(['none', 'monitor_only', 'monitor_and_output']),
+  }),
+  z.object({
+    kind: z.literal('set_audio_sync_offset'),
+    source: z.string().min(1),
+    offsetMs: z.number().int().min(-950).max(20000),
+  }),
+  z.object({
+    kind: z.literal('create_input'),
+    scene: z.string().min(1),
+    source: z.string().min(1),
+    inputKind: z.string().min(1),
+    settings: z.record(z.unknown()).optional(),
+  }),
+  z.object({
+    kind: z.literal('set_input_settings'),
+    source: z.string().min(1),
+    settings: z.record(z.unknown()),
+    overlay: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal('upsert_tracker'),
+    scene: z.string().min(1),
+    source: z.string().min(1),
+    trackerId: z.string().min(1),
+    title: z.string().min(1),
+    type: z.enum(['goal', 'counter', 'scoreboard', 'timer', 'custom']),
+    theme: z.enum(['broadcast', 'minimal', 'gaming']).optional(),
+    accentColor: z.string().optional(),
+    width: z.number().int().min(120).max(3840).optional(),
+    height: z.number().int().min(60).max(2160).optional(),
+    data: z.record(z.unknown()).optional(),
+  }),
+  z.object({
+    kind: z.literal('update_tracker'),
+    trackerId: z.string().min(1),
+    delta: z.number().optional(),
+    title: z.string().optional(),
+    accentColor: z.string().optional(),
+    theme: z.enum(['broadcast', 'minimal', 'gaming']).optional(),
+    data: z.record(z.unknown()).optional(),
   }),
   z.object({
     kind: z.literal('upsert_filter'),
@@ -182,10 +250,12 @@ function actionTouchesScene(action: ObsAction): string | null {
     case 'create_text':
     case 'create_color':
     case 'create_browser_source':
+    case 'create_input':
     case 'set_transform':
     case 'set_visibility':
     case 'upsert_graphic':
     case 'restore_graphic':
+    case 'upsert_tracker':
       return action.scene;
     default:
       return null;
@@ -231,9 +301,66 @@ export function validateActions(
       );
     }
 
-    if (action.kind === 'set_video_settings' && outputActive) {
+    if (
+      (action.kind === 'set_video_settings' ||
+        action.kind === 'set_bitrate' ||
+        action.kind === 'set_profile' ||
+        action.kind === 'set_scene_collection' ||
+        action.kind === 'set_record_directory') &&
+      outputActive
+    ) {
       errors.push(
-        `Paso ${i + 1} (set_video_settings): no se puede cambiar resolucion o FPS mientras hay emision o grabacion activa.`,
+        `Paso ${i + 1} (${action.kind}): no se puede modificar mientras hay emision o grabacion activa.`,
+      );
+    }
+
+    if (action.kind === 'set_bitrate') {
+      if (action.videoBitrateKbps === undefined && action.audioBitrateKbps === undefined) {
+        errors.push(`Paso ${i + 1} (set_bitrate): indica videoBitrateKbps y/o audioBitrateKbps.`);
+      }
+      if (inventory.outputMode && inventory.outputMode !== 'Simple') {
+        errors.push(
+          `Paso ${i + 1} (set_bitrate): el cambio de bitrate via WebSocket requiere modo de salida Sencillo (Simple) en OBS.`,
+        );
+      }
+    }
+
+    if (
+      action.kind === 'set_profile' &&
+      inventory.profiles.length > 0 &&
+      !inventory.profiles.includes(action.profileName)
+    ) {
+      errors.push(`Paso ${i + 1} (set_profile): el perfil "${action.profileName}" no existe en OBS.`);
+    }
+
+    if (
+      action.kind === 'set_scene_collection' &&
+      inventory.sceneCollections.length > 0 &&
+      !inventory.sceneCollections.includes(action.collectionName)
+    ) {
+      errors.push(
+        `Paso ${i + 1} (set_scene_collection): la coleccion "${action.collectionName}" no existe en OBS.`,
+      );
+    }
+
+    if (
+      action.kind === 'set_transition' &&
+      action.transitionName &&
+      inventory.transitions.length > 0 &&
+      !inventory.transitions.includes(action.transitionName)
+    ) {
+      errors.push(
+        `Paso ${i + 1} (set_transition): la transicion "${action.transitionName}" no existe en OBS.`,
+      );
+    }
+
+    if (
+      action.kind === 'create_input' &&
+      inventory.inputKinds.length > 0 &&
+      !inventory.inputKinds.includes(action.inputKind)
+    ) {
+      errors.push(
+        `Paso ${i + 1} (create_input): el tipo de fuente "${action.inputKind}" no esta disponible en OBS.`,
       );
     }
 
@@ -301,6 +428,7 @@ export async function executeActions(
   actions: ObsAction[],
   inventory: ObsInventory,
   graphicsStore: GraphicsStore,
+  trackerStore: TrackerStore,
   serverBaseUrl: string,
   options: { allowProgramMutation?: boolean } = {},
 ): Promise<ExecuteActionsResult> {
@@ -607,6 +735,7 @@ export async function executeActions(
           stream: { start: 'StartStream', stop: 'StopStream', label: 'Emision' },
           record: { start: 'StartRecord', stop: 'StopRecord', label: 'Grabacion' },
           virtualcam: { start: 'StartVirtualCam', stop: 'StopVirtualCam', label: 'Camara virtual' },
+          replaybuffer: { start: 'StartReplayBuffer', stop: 'StopReplayBuffer', label: 'Bufer de repeticion' },
         } as const;
         const entry = map[action.target];
         await obs.request(entry[action.action]);
@@ -614,6 +743,197 @@ export async function executeActions(
           index: i,
           kind: action.kind,
           summary: `${entry.label}: ${action.action === 'start' ? 'iniciada' : 'detenida'}`,
+        });
+        break;
+      }
+
+      case 'set_bitrate': {
+        const parts: string[] = [];
+        if (action.videoBitrateKbps !== undefined) {
+          await obs.request('SetProfileParameter', {
+            parameterCategory: 'SimpleOutput',
+            parameterName: 'VBitrate',
+            parameterValue: String(action.videoBitrateKbps),
+          });
+          parts.push(`video ${action.videoBitrateKbps} kbps`);
+        }
+        if (action.audioBitrateKbps !== undefined) {
+          await obs.request('SetProfileParameter', {
+            parameterCategory: 'SimpleOutput',
+            parameterName: 'ABitrate',
+            parameterValue: String(action.audioBitrateKbps),
+          });
+          parts.push(`audio ${action.audioBitrateKbps} kbps`);
+        }
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Bitrate actualizado: ${parts.join(', ')}`,
+        });
+        break;
+      }
+
+      case 'set_profile': {
+        await obs.request('SetCurrentProfile', { profileName: action.profileName });
+        applied.push({ index: i, kind: action.kind, summary: `Perfil activo: "${action.profileName}"` });
+        break;
+      }
+
+      case 'set_scene_collection': {
+        await obs.request('SetCurrentSceneCollection', { sceneCollectionName: action.collectionName });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Coleccion de escenas: "${action.collectionName}"`,
+        });
+        break;
+      }
+
+      case 'set_transition': {
+        if (action.transitionName) {
+          await obs.request('SetCurrentSceneTransition', { transitionName: action.transitionName });
+        }
+        if (action.durationMs !== undefined) {
+          await obs.request('SetCurrentSceneTransitionDuration', { transitionDuration: action.durationMs });
+        }
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Transicion actualizada${action.transitionName ? `: "${action.transitionName}"` : ''}${action.durationMs !== undefined ? ` (${action.durationMs} ms)` : ''}`,
+        });
+        break;
+      }
+
+      case 'set_record_directory': {
+        await obs.request('SetRecordDirectory', { recordDirectory: action.directory });
+        applied.push({ index: i, kind: action.kind, summary: `Carpeta de grabacion: "${action.directory}"` });
+        break;
+      }
+
+      case 'set_audio_monitor': {
+        const map = {
+          none: 'OBS_MONITORING_TYPE_NONE',
+          monitor_only: 'OBS_MONITORING_TYPE_MONITOR_ONLY',
+          monitor_and_output: 'OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT',
+        } as const;
+        await obs.request('SetInputAudioMonitorType', {
+          inputName: action.source,
+          monitorType: map[action.monitorType],
+        });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Monitorizacion de "${action.source}": ${action.monitorType}`,
+        });
+        break;
+      }
+
+      case 'set_audio_sync_offset': {
+        await obs.request('SetInputAudioSyncOffset', {
+          inputName: action.source,
+          inputAudioSyncOffset: action.offsetMs,
+        });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Retardo de audio de "${action.source}": ${action.offsetMs} ms`,
+        });
+        break;
+      }
+
+      case 'create_input': {
+        await ensureScene(obs, action.scene);
+        if (inputExists(action.source)) {
+          if (action.settings) {
+            await obs.request('SetInputSettings', {
+              inputName: action.source,
+              inputSettings: action.settings,
+              overlay: true,
+            });
+          }
+          await ensureSceneItemExists(obs, action.scene, action.source);
+        } else {
+          await obs.request('CreateInput', {
+            sceneName: action.scene,
+            inputName: action.source,
+            inputKind: action.inputKind,
+            inputSettings: action.settings ?? {},
+            sceneItemEnabled: true,
+          });
+        }
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Fuente "${action.source}" (${action.inputKind}) en "${action.scene}"`,
+        });
+        break;
+      }
+
+      case 'set_input_settings': {
+        await obs.request('SetInputSettings', {
+          inputName: action.source,
+          inputSettings: action.settings,
+          overlay: action.overlay ?? true,
+        });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Ajustes actualizados en "${action.source}"`,
+        });
+        break;
+      }
+
+      case 'upsert_tracker': {
+        await ensureScene(obs, action.scene);
+        const record = await trackerStore.upsert(action.trackerId, {
+          title: action.title,
+          type: action.type,
+          theme: action.theme,
+          accentColor: action.accentColor,
+          width: action.width,
+          height: action.height,
+          data: action.data,
+        });
+        const trackerUrl = `${serverBaseUrl}/tracker/${encodeURIComponent(record.id)}`;
+        const settings: Record<string, unknown> = {
+          url: trackerUrl,
+          width: record.width,
+          height: record.height,
+          shutdown: false,
+          restart_when_active: false,
+        };
+        if (inputExists(action.source)) {
+          await obs.request('SetInputSettings', { inputName: action.source, inputSettings: settings, overlay: true });
+          await ensureSceneItemExists(obs, action.scene, action.source);
+        } else {
+          await obs.request('CreateInput', {
+            sceneName: action.scene,
+            inputName: action.source,
+            inputKind: 'browser_source',
+            inputSettings: settings,
+            sceneItemEnabled: true,
+          });
+        }
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Tracker "${record.id}" (${record.type}) listo en "${action.source}"`,
+        });
+        break;
+      }
+
+      case 'update_tracker': {
+        const record = await trackerStore.patch(action.trackerId, {
+          delta: action.delta,
+          title: action.title,
+          accentColor: action.accentColor,
+          theme: action.theme,
+          data: action.data,
+        });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Tracker "${record.id}" actualizado`,
         });
         break;
       }

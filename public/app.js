@@ -177,6 +177,28 @@
         return `restore_graphic -> "${action.graphicId}" en "${action.scene}"`;
       case 'output_control':
         return `output_control -> ${action.target}: ${action.action}`;
+      case 'set_bitrate':
+        return `set_bitrate -> video=${action.videoBitrateKbps ?? '-'} kbps, audio=${action.audioBitrateKbps ?? '-'} kbps`;
+      case 'set_profile':
+        return `set_profile -> "${action.profileName}"`;
+      case 'set_scene_collection':
+        return `set_scene_collection -> "${action.collectionName}"`;
+      case 'set_transition':
+        return `set_transition -> "${action.transitionName || 'actual'}" (${action.durationMs ?? '-'} ms)`;
+      case 'set_record_directory':
+        return `set_record_directory -> "${action.directory}"`;
+      case 'set_audio_monitor':
+        return `set_audio_monitor -> "${action.source}" = ${action.monitorType}`;
+      case 'set_audio_sync_offset':
+        return `set_audio_sync_offset -> "${action.source}" = ${action.offsetMs} ms`;
+      case 'create_input':
+        return `create_input -> "${action.source}" (${action.inputKind}) en "${action.scene}"`;
+      case 'set_input_settings':
+        return `set_input_settings -> "${action.source}"`;
+      case 'upsert_tracker':
+        return `upsert_tracker -> "${action.trackerId}" (${action.type}) en "${action.scene}"`;
+      case 'update_tracker':
+        return `update_tracker -> "${action.trackerId}"${action.delta !== undefined ? ` (delta ${action.delta})` : ''}`;
       case 'upsert_filter':
         return `upsert_filter -> "${action.filterName}" (${action.filterKind}) en "${action.source}"`;
       case 'set_filter_enabled':

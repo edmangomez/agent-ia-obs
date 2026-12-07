@@ -113,6 +113,28 @@ QString formatActionLine(const QJsonObject &action)
 		return QStringLiteral("set_program_scene -> \"%1\"").arg(scene);
 	if (kind == QLatin1String("upsert_graphic"))
 		return QStringLiteral("upsert_graphic -> \"%1\" en \"%2\"").arg(action.value(QStringLiteral("graphicId")).toString(), scene);
+	if (kind == QLatin1String("set_bitrate"))
+		return QStringLiteral("set_bitrate -> video=%1 kbps, audio=%2 kbps").arg(
+			action.value(QStringLiteral("videoBitrateKbps")).toVariant().toString(),
+			action.value(QStringLiteral("audioBitrateKbps")).toVariant().toString());
+	if (kind == QLatin1String("set_profile"))
+		return QStringLiteral("set_profile -> \"%1\"").arg(action.value(QStringLiteral("profileName")).toString());
+	if (kind == QLatin1String("set_scene_collection"))
+		return QStringLiteral("set_scene_collection -> \"%1\"").arg(action.value(QStringLiteral("collectionName")).toString());
+	if (kind == QLatin1String("set_transition"))
+		return QStringLiteral("set_transition -> \"%1\"").arg(action.value(QStringLiteral("transitionName")).toString());
+	if (kind == QLatin1String("create_input"))
+		return QStringLiteral("create_input -> \"%1\" (%2) en \"%3\"").arg(
+			source,
+			action.value(QStringLiteral("inputKind")).toString(),
+			scene);
+	if (kind == QLatin1String("upsert_tracker"))
+		return QStringLiteral("upsert_tracker -> \"%1\" (%2) en \"%3\"").arg(
+			action.value(QStringLiteral("trackerId")).toString(),
+			action.value(QStringLiteral("type")).toString(),
+			scene);
+	if (kind == QLatin1String("update_tracker"))
+		return QStringLiteral("update_tracker -> \"%1\"").arg(action.value(QStringLiteral("trackerId")).toString());
 	if (kind == QLatin1String("upsert_filter"))
 		return QStringLiteral("upsert_filter -> \"%1\" (%2) en \"%3\"").arg(
 			action.value(QStringLiteral("filterName")).toString(),

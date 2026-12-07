@@ -1,5 +1,5 @@
-# Agent IA OBS 0.1.1
+# Agent IA OBS 0.2.0
 
-- Nuevo soporte para gestionar **filtros de audio y video** en OBS Studio (`upsert_filter`, `set_filter_enabled`, `remove_filter`): ahora puedes pedir por chat agregar supresion de ruido, puerta antirruido, compresor, ganancia, limitador o chroma key directamente a cualquier entrada o fuente.
-- El inventario de OBS ahora incluye los tipos de filtros disponibles (`filterKinds`) y los filtros activos de cada entrada.
-- Incluye plugin nativo para OBS (`agent-ia-obs.dll`), servidor MCP (`dist/src/mcp/server.js`) y panel acoplable.
+- **Control completo de produccion en OBS:** bitrate de video/audio (modo Sencillo), resolucion y FPS, perfiles, colecciones de escenas, transiciones y duracion, carpeta de grabacion, bufer de repeticion, monitorizacion/retardo de audio, creacion generica de fuentes (`create_input` / `set_input_settings`) y filtros (`upsert_filter`, `set_filter_enabled`, `remove_filter`).
+- **Motor de Trackers en vivo (`upsert_tracker` / `update_tracker`):** metas (`goal`), contadores (`counter`), marcadores (`scoreboard`), temporizadores (`timer`) y tarjetas personalizadas actualizables en tiempo real desde OpenCode, Antigravity (MCP) o HTTP sin recargar la fuente en OBS.
+- **10 herramientas MCP** disponibles para Antigravity y OpenCode.

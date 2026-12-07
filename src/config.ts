@@ -56,6 +56,10 @@ export function getGraphicsDir(): string {
   return join(getDataDir(), 'graphics');
 }
 
+export function getTrackersDir(): string {
+  return join(getDataDir(), 'trackers');
+}
+
 export function defaultConfig(): AppConfig {
   return {
     obs: {

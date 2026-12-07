@@ -53,6 +53,15 @@ export interface ObsInventory {
   currentPreviewSceneName: string | null;
   currentSceneCollectionName: string;
   sceneCollections: string[];
+  currentProfileName: string;
+  profiles: string[];
+  outputMode: string | null;
+  videoBitrateKbps: number | null;
+  audioBitrateKbps: number | null;
+  currentTransitionName: string;
+  currentTransitionDurationMs: number;
+  transitions: string[];
+  recordDirectory: string | null;
   video: {
     baseWidth: number;
     baseHeight: number;
@@ -66,6 +75,7 @@ export interface ObsInventory {
     recording: boolean;
     recordingPaused: boolean;
     virtualCam: boolean;
+    replayBuffer: boolean;
   };
   inputKinds: string[];
   filterKinds: string[];
@@ -165,9 +175,48 @@ export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
       .catch(() => ({ outputActive: false, outputPaused: false })),
   ]);
 
-  const virtualCamStatus = await obs
-    .request<{ outputActive: boolean }>('GetVirtualCamStatus')
-    .catch(() => ({ outputActive: false }));
+  const [
+    virtualCamStatus,
+    replayStatus,
+    profileList,
+    transitionList,
+    recordDirRes,
+    outputModeParam,
+    vBitrateParam,
+    aBitrateParam,
+  ] = await Promise.all([
+    obs.request<{ outputActive: boolean }>('GetVirtualCamStatus').catch(() => ({ outputActive: false })),
+    obs.request<{ outputActive: boolean }>('GetReplayBufferStatus').catch(() => ({ outputActive: false })),
+    obs
+      .request<{ currentProfileName: string; profiles: string[] }>('GetProfileList')
+      .catch(() => ({ currentProfileName: '', profiles: [] })),
+    obs
+      .request<{
+        currentSceneTransitionName: string;
+        currentSceneTransitionDuration?: number;
+        transitions: Array<{ transitionName: string }>;
+      }>('GetSceneTransitionList')
+      .catch(() => ({ currentSceneTransitionName: '', currentSceneTransitionDuration: 300, transitions: [] })),
+    obs.request<{ recordDirectory: string }>('GetRecordDirectory').catch(() => ({ recordDirectory: '' })),
+    obs
+      .request<{ parameterValue?: string }>('GetProfileParameter', {
+        parameterCategory: 'Output',
+        parameterName: 'Mode',
+      })
+      .catch(() => ({ parameterValue: undefined })),
+    obs
+      .request<{ parameterValue?: string }>('GetProfileParameter', {
+        parameterCategory: 'SimpleOutput',
+        parameterName: 'VBitrate',
+      })
+      .catch(() => ({ parameterValue: undefined })),
+    obs
+      .request<{ parameterValue?: string }>('GetProfileParameter', {
+        parameterCategory: 'SimpleOutput',
+        parameterName: 'ABitrate',
+      })
+      .catch(() => ({ parameterValue: undefined })),
+  ]);
 
   const inputs: ObsInputInfo[] = await Promise.all(
     (rawInputs.inputs ?? []).map(async (input) => {
@@ -232,6 +281,15 @@ export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
       : null,
     currentSceneCollectionName: collections.currentSceneCollectionName,
     sceneCollections: collections.sceneCollections ?? [],
+    currentProfileName: profileList.currentProfileName ?? '',
+    profiles: profileList.profiles ?? [],
+    outputMode: outputModeParam.parameterValue ?? null,
+    videoBitrateKbps: vBitrateParam.parameterValue ? Number(vBitrateParam.parameterValue) : null,
+    audioBitrateKbps: aBitrateParam.parameterValue ? Number(aBitrateParam.parameterValue) : null,
+    currentTransitionName: transitionList.currentSceneTransitionName ?? '',
+    currentTransitionDurationMs: Number(transitionList.currentSceneTransitionDuration ?? 300),
+    transitions: (transitionList.transitions ?? []).map((t) => t.transitionName),
+    recordDirectory: recordDirRes.recordDirectory || null,
     video: {
       baseWidth: video.baseWidth,
       baseHeight: video.baseHeight,
@@ -245,6 +303,7 @@ export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
       recording: Boolean(recordStatus.outputActive),
       recordingPaused: Boolean(recordStatus.outputPaused),
       virtualCam: Boolean(virtualCamStatus.outputActive),
+      replayBuffer: Boolean(replayStatus.outputActive),
     },
     inputKinds: inputKindsRes.inputKinds ?? [],
     filterKinds: filterKindsRes.sourceFilterKinds ?? [],

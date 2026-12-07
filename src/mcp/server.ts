@@ -1,12 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { getGraphicsDir, loadConfig } from '../config.js';
+import { getGraphicsDir, getTrackersDir, loadConfig } from '../config.js';
 import { GraphicsStore } from '../graphics/store.js';
 import { ObsActionSchema, executeActions, validateActions } from '../obs/actions.js';
 import { withObs } from '../obs/client.js';
 import { getObsInventory } from '../obs/inventory.js';
 import { captureObsScreenshot } from '../obs/screenshot.js';
+import { TrackerStore } from '../trackers/store.js';
 
 function textResponse(data: unknown) {
   return {
@@ -30,10 +31,11 @@ function errorResponse(err: unknown) {
 async function main() {
   const server = new McpServer({
     name: 'agent-ia-obs',
-    version: '0.1.0',
+    version: '0.2.0',
   });
 
   const graphicsStore = new GraphicsStore(getGraphicsDir());
+  const trackerStore = new TrackerStore(getTrackersDir());
 
   server.registerTool(
     'obs_get_inventory',
@@ -133,7 +135,7 @@ async function main() {
         const serverBaseUrl = `http://127.0.0.1:${config.server.port}`;
         const result = await withObs(config.obs, async (obs) => {
           const inventory = await getObsInventory(obs);
-          return executeActions(obs, actions, inventory, graphicsStore, serverBaseUrl, {
+          return executeActions(obs, actions, inventory, graphicsStore, trackerStore, serverBaseUrl, {
             allowProgramMutation,
           });
         });
@@ -174,6 +176,7 @@ async function main() {
             [{ kind: 'upsert_graphic', scene, source, graphicId, title, html, css, js, width, height }],
             inventory,
             graphicsStore,
+            trackerStore,
             serverBaseUrl,
             { allowProgramMutation },
           );
@@ -209,6 +212,7 @@ async function main() {
             [{ kind: 'restore_graphic', scene, source, graphicId, version }],
             inventory,
             graphicsStore,
+            trackerStore,
             serverBaseUrl,
             { allowProgramMutation },
           );
@@ -230,6 +234,90 @@ async function main() {
       try {
         const items = await graphicsStore.list();
         return textResponse({ graphics: items });
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'obs_upsert_tracker',
+    {
+      title: 'Crear o actualizar tracker en vivo',
+      description:
+        'Crea o actualiza un tracker en tiempo real (meta/goal, contador, marcador/scoreboard, temporizador o lista) y lo coloca como Browser Source en una escena de OBS.',
+      inputSchema: {
+        scene: z.string().min(1),
+        source: z.string().min(1),
+        trackerId: z.string().min(1),
+        title: z.string().min(1),
+        type: z.enum(['goal', 'counter', 'scoreboard', 'timer', 'custom']),
+        theme: z.enum(['broadcast', 'minimal', 'gaming']).optional(),
+        accentColor: z.string().optional(),
+        width: z.number().int().min(120).max(3840).optional(),
+        height: z.number().int().min(60).max(2160).optional(),
+        data: z.record(z.unknown()).optional(),
+        allowProgramMutation: z.boolean().optional(),
+      },
+    },
+    async ({ scene, source, trackerId, title, type, theme, accentColor, width, height, data, allowProgramMutation }) => {
+      try {
+        const config = await loadConfig();
+        const serverBaseUrl = `http://127.0.0.1:${config.server.port}`;
+        const result = await withObs(config.obs, async (obs) => {
+          const inventory = await getObsInventory(obs);
+          return executeActions(
+            obs,
+            [{ kind: 'upsert_tracker', scene, source, trackerId, title, type, theme, accentColor, width, height, data }],
+            inventory,
+            graphicsStore,
+            trackerStore,
+            serverBaseUrl,
+            { allowProgramMutation },
+          );
+        });
+        return textResponse(result);
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'obs_update_tracker',
+    {
+      title: 'Actualizar valores de un tracker en vivo',
+      description:
+        'Incrementa o modifica los datos de un tracker existente sin recargar la fuente en OBS (se refleja en <1s).',
+      inputSchema: {
+        trackerId: z.string().min(1),
+        delta: z.number().optional().describe('Suma o resta a data.current (ej. +1 o -1).'),
+        title: z.string().optional(),
+        accentColor: z.string().optional(),
+        theme: z.enum(['broadcast', 'minimal', 'gaming']).optional(),
+        data: z.record(z.unknown()).optional(),
+      },
+    },
+    async ({ trackerId, delta, title, accentColor, theme, data }) => {
+      try {
+        const record = await trackerStore.patch(trackerId, { delta, title, accentColor, theme, data });
+        return textResponse(record);
+      } catch (err) {
+        return errorResponse(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'obs_list_trackers',
+    {
+      title: 'Listar trackers en vivo',
+      description: 'Devuelve la lista de trackers configurados actualmente.',
+    },
+    async () => {
+      try {
+        const trackers = await trackerStore.list();
+        return textResponse({ trackers });
       } catch (err) {
         return errorResponse(err);
       }

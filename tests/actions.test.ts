@@ -12,6 +12,15 @@ function makeInventory(overrides: Partial<ObsInventory> = {}): ObsInventory {
     currentPreviewSceneName: 'Entrevista',
     currentSceneCollectionName: 'Default',
     sceneCollections: ['Default'],
+    currentProfileName: 'Principal',
+    profiles: ['Principal', 'Directo 1080p'],
+    outputMode: 'Simple',
+    videoBitrateKbps: 6000,
+    audioBitrateKbps: 160,
+    currentTransitionName: 'Desvanecimiento',
+    currentTransitionDurationMs: 300,
+    transitions: ['Desvanecimiento', 'Corte'],
+    recordDirectory: 'C:\\Videos',
     video: {
       baseWidth: 1920,
       baseHeight: 1080,
@@ -25,6 +34,7 @@ function makeInventory(overrides: Partial<ObsInventory> = {}): ObsInventory {
       recording: false,
       recordingPaused: false,
       virtualCam: false,
+      replayBuffer: false,
     },
     inputKinds: ['text_gdiplus_v3', 'color_source_v3', 'browser_source'],
     filterKinds: ['noise_suppress_filter_v2', 'compressor_filter', 'gain_filter'],
@@ -77,7 +87,7 @@ test('bloquea cambios de video cuando hay emision o grabacion activa', () => {
   const result = validateActions(
     actions,
     makeInventory({
-      outputs: { streaming: true, recording: false, recordingPaused: false, virtualCam: false },
+      outputs: { streaming: true, recording: false, recordingPaused: false, virtualCam: false, replayBuffer: false },
     }),
   );
   assert.equal(result.valid, false);
@@ -119,4 +129,38 @@ test('upsert_filter rechaza un filterKind desconocido', () => {
   const result = validateActions(actions, makeInventory());
   assert.equal(result.valid, false);
   assert.match(result.errors[0], /no esta disponible en OBS/);
+});
+
+test('set_bitrate funciona en modo Simple sin salida activa y bloquea en directo o modo Advanced', () => {
+  const ok = validateActions([{ kind: 'set_bitrate', videoBitrateKbps: 8000, audioBitrateKbps: 192 }], makeInventory());
+  assert.equal(ok.valid, true);
+
+  const liveBlocked = validateActions(
+    [{ kind: 'set_bitrate', videoBitrateKbps: 4500 }],
+    makeInventory({
+      outputs: { streaming: true, recording: false, recordingPaused: false, virtualCam: false, replayBuffer: false },
+    }),
+  );
+  assert.equal(liveBlocked.valid, false);
+
+  const advBlocked = validateActions(
+    [{ kind: 'set_bitrate', videoBitrateKbps: 4500 }],
+    makeInventory({ outputMode: 'Advanced' }),
+  );
+  assert.equal(advBlocked.valid, false);
+  assert.match(advBlocked.errors[0], /Sencillo/);
+});
+
+test('set_profile y create_input validan existencia de perfil e inputKind', () => {
+  const badProfile = validateActions([{ kind: 'set_profile', profileName: 'NoExiste' }], makeInventory());
+  assert.equal(badProfile.valid, false);
+
+  const goodProfile = validateActions([{ kind: 'set_profile', profileName: 'Directo 1080p' }], makeInventory());
+  assert.equal(goodProfile.valid, true);
+
+  const badInput = validateActions(
+    [{ kind: 'create_input', scene: 'Entrevista', source: 'Cam', inputKind: 'fake_input' }],
+    makeInventory(),
+  );
+  assert.equal(badInput.valid, false);
 });
