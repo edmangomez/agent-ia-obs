@@ -27,6 +27,7 @@ function makeInventory(overrides: Partial<ObsInventory> = {}): ObsInventory {
       virtualCam: false,
     },
     inputKinds: ['text_gdiplus_v3', 'color_source_v3', 'browser_source'],
+    filterKinds: ['noise_suppress_filter_v2', 'compressor_filter', 'gain_filter'],
     inputs: [],
     scenes: [
       { sceneName: 'Programa Principal', items: [] },
@@ -89,4 +90,33 @@ test('rechaza volumen fuera de rango permitido', () => {
   ];
   const result = validateActions(actions, makeInventory());
   assert.equal(result.valid, false);
+});
+
+test('upsert_filter valida un filterKind disponible en OBS', () => {
+  const actions: ObsAction[] = [
+    {
+      kind: 'upsert_filter',
+      source: 'Mic/Aux',
+      filterName: 'Supresion de ruido',
+      filterKind: 'noise_suppress_filter_v2',
+      settings: { method: 'rnnoise' },
+    },
+  ];
+  const result = validateActions(actions, makeInventory());
+  assert.equal(result.valid, true);
+  assert.equal(result.errors.length, 0);
+});
+
+test('upsert_filter rechaza un filterKind desconocido', () => {
+  const actions: ObsAction[] = [
+    {
+      kind: 'upsert_filter',
+      source: 'Mic/Aux',
+      filterName: 'Filtro inexistente',
+      filterKind: 'filtro_inventado',
+    },
+  ];
+  const result = validateActions(actions, makeInventory());
+  assert.equal(result.valid, false);
+  assert.match(result.errors[0], /no esta disponible en OBS/);
 });

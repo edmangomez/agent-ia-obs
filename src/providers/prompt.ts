@@ -18,7 +18,13 @@ export function buildInventorySummary(inventory: ObsInventory | null): string {
       kind: i.unversionedInputKind,
       volumeDb: i.volumeDb,
       muted: i.muted,
+      filters: (i.filters ?? []).map((f) => ({
+        name: f.filterName,
+        kind: f.filterKind,
+        enabled: f.filterEnabled,
+      })),
     })),
+    filterKinds: inventory.filterKinds,
     scenes: inventory.scenes.map((s) => ({
       sceneName: s.sceneName,
       items: s.items.map((item) => ({
@@ -71,6 +77,10 @@ export function buildObsPlannerPrompt(input: ChatTurnInput): string {
     '   - { "kind": "upsert_graphic", "scene": string, "source": string, "graphicId": string, "title": string, "html": string, "css"?: string, "js"?: string, "width"?: number, "height"?: number }',
     '   - { "kind": "restore_graphic", "scene": string, "source": string, "graphicId": string, "version"?: number }',
     '   - { "kind": "output_control", "target": "stream"|"record"|"virtualcam", "action": "start"|"stop" }',
+    '   - { "kind": "upsert_filter", "source": string, "filterName": string, "filterKind": string, "settings"?: object, "enabled"?: boolean }',
+    '   - { "kind": "set_filter_enabled", "source": string, "filterName": string, "enabled": boolean }',
+    '   - { "kind": "remove_filter", "source": string, "filterName": string }',
+    '6. Para filtros de audio o video en upsert_filter, usa un filterKind exacto presente en inventory.filterKinds (por ejemplo: noise_suppress_filter_v2, noise_gate_filter, compressor_filter, gain_filter, limiter_filter, expander_filter, chroma_key_filter_v2).',
     '',
     'INVENTARIO ACTUAL DE OBS:',
     buildInventorySummary(input.inventory),

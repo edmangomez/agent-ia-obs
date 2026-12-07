@@ -113,6 +113,20 @@ QString formatActionLine(const QJsonObject &action)
 		return QStringLiteral("set_program_scene -> \"%1\"").arg(scene);
 	if (kind == QLatin1String("upsert_graphic"))
 		return QStringLiteral("upsert_graphic -> \"%1\" en \"%2\"").arg(action.value(QStringLiteral("graphicId")).toString(), scene);
+	if (kind == QLatin1String("upsert_filter"))
+		return QStringLiteral("upsert_filter -> \"%1\" (%2) en \"%3\"").arg(
+			action.value(QStringLiteral("filterName")).toString(),
+			action.value(QStringLiteral("filterKind")).toString(),
+			source);
+	if (kind == QLatin1String("set_filter_enabled"))
+		return QStringLiteral("set_filter_enabled -> \"%1\" en \"%2\" = %3").arg(
+			action.value(QStringLiteral("filterName")).toString(),
+			source,
+			action.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("true") : QStringLiteral("false"));
+	if (kind == QLatin1String("remove_filter"))
+		return QStringLiteral("remove_filter -> \"%1\" de \"%2\"").arg(
+			action.value(QStringLiteral("filterName")).toString(),
+			source);
 	if (!scene.isEmpty() && !source.isEmpty())
 		return QStringLiteral("%1 -> \"%2\" en \"%3\"").arg(kind, source, scene);
 	if (!source.isEmpty())

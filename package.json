@@ -1,6 +1,6 @@
 {
   "name": "agent-ia-obs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Agent IA OBS: plugin nativo y servidor MCP para controlar OBS Studio con OpenCode, Antigravity y modelos locales",
   "type": "module",
   "main": "dist/src/server/index.js",

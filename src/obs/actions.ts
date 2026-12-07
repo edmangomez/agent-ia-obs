@@ -108,6 +108,25 @@ export const ObsActionSchema = z.discriminatedUnion('kind', [
     target: z.enum(['stream', 'record', 'virtualcam']),
     action: z.enum(['start', 'stop']),
   }),
+  z.object({
+    kind: z.literal('upsert_filter'),
+    source: z.string().min(1),
+    filterName: z.string().min(1),
+    filterKind: z.string().min(1),
+    settings: z.record(z.unknown()).optional(),
+    enabled: z.boolean().optional(),
+  }),
+  z.object({
+    kind: z.literal('set_filter_enabled'),
+    source: z.string().min(1),
+    filterName: z.string().min(1),
+    enabled: z.boolean(),
+  }),
+  z.object({
+    kind: z.literal('remove_filter'),
+    source: z.string().min(1),
+    filterName: z.string().min(1),
+  }),
 ]);
 
 export type ObsAction = z.infer<typeof ObsActionSchema>;
@@ -224,6 +243,16 @@ export function validateActions(
 
     if (action.kind === 'output_control' && action.action === 'start' && action.target === 'stream') {
       warnings.push(`Paso ${i + 1}: iniciara la emision en directo en OBS.`);
+    }
+
+    if (
+      action.kind === 'upsert_filter' &&
+      inventory.filterKinds.length > 0 &&
+      !inventory.filterKinds.includes(action.filterKind)
+    ) {
+      errors.push(
+        `Paso ${i + 1} (upsert_filter): el tipo de filtro "${action.filterKind}" no esta disponible en OBS.`,
+      );
     }
   }
 
@@ -585,6 +614,80 @@ export async function executeActions(
           index: i,
           kind: action.kind,
           summary: `${entry.label}: ${action.action === 'start' ? 'iniciada' : 'detenida'}`,
+        });
+        break;
+      }
+
+      case 'upsert_filter': {
+        const existing = await obs
+          .request<{ filters: Array<{ filterName: string }> }>('GetSourceFilterList', {
+            sourceName: action.source,
+          })
+          .catch(() => ({ filters: [] }));
+
+        const exists = (existing.filters ?? []).some((f) => f.filterName === action.filterName);
+        if (exists) {
+          if (action.settings) {
+            await obs.request('SetSourceFilterSettings', {
+              sourceName: action.source,
+              filterName: action.filterName,
+              filterSettings: action.settings,
+              overlay: true,
+            });
+          }
+          if (action.enabled !== undefined) {
+            await obs.request('SetSourceFilterEnabled', {
+              sourceName: action.source,
+              filterName: action.filterName,
+              filterEnabled: action.enabled,
+            });
+          }
+        } else {
+          await obs.request('CreateSourceFilter', {
+            sourceName: action.source,
+            filterName: action.filterName,
+            filterKind: action.filterKind,
+            filterSettings: action.settings ?? {},
+          });
+          if (action.enabled === false) {
+            await obs.request('SetSourceFilterEnabled', {
+              sourceName: action.source,
+              filterName: action.filterName,
+              filterEnabled: false,
+            });
+          }
+        }
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Filtro "${action.filterName}" (${action.filterKind}) aplicado en "${action.source}"`,
+        });
+        break;
+      }
+
+      case 'set_filter_enabled': {
+        await obs.request('SetSourceFilterEnabled', {
+          sourceName: action.source,
+          filterName: action.filterName,
+          filterEnabled: action.enabled,
+        });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Filtro "${action.filterName}" en "${action.source}" ${action.enabled ? 'activado' : 'desactivado'}`,
+        });
+        break;
+      }
+
+      case 'remove_filter': {
+        await obs.request('RemoveSourceFilter', {
+          sourceName: action.source,
+          filterName: action.filterName,
+        });
+        applied.push({
+          index: i,
+          kind: action.kind,
+          summary: `Filtro "${action.filterName}" eliminado de "${action.source}"`,
         });
         break;
       }

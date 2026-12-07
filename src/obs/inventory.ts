@@ -29,12 +29,20 @@ export interface ObsSceneInfo {
   items: ObsSceneItemInfo[];
 }
 
+export interface ObsFilterInfo {
+  filterName: string;
+  filterKind: string;
+  filterEnabled: boolean;
+  filterSettings?: Record<string, unknown>;
+}
+
 export interface ObsInputInfo {
   inputName: string;
   inputKind: string;
   unversionedInputKind: string;
   volumeDb?: number;
   muted?: boolean;
+  filters?: ObsFilterInfo[];
 }
 
 export interface ObsInventory {
@@ -60,6 +68,7 @@ export interface ObsInventory {
     virtualCam: boolean;
   };
   inputKinds: string[];
+  filterKinds: string[];
   inputs: ObsInputInfo[];
   scenes: ObsSceneInfo[];
 }
@@ -115,33 +124,46 @@ async function fetchSceneItems(obs: ObsClient, containerName: string, isGroup = 
 }
 
 export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
-  const [sceneList, studioMode, collections, rawInputs, inputKindsRes, video, version, streamStatus, recordStatus] =
-    await Promise.all([
-      obs.request<{
-        currentProgramSceneName: string;
-        currentPreviewSceneName?: string;
-        scenes: Array<{ sceneName: string; sceneUuid?: string }>;
-      }>('GetSceneList'),
-      obs.request<{ studioModeEnabled: boolean }>('GetStudioModeEnabled'),
-      obs.request<{ currentSceneCollectionName: string; sceneCollections: string[] }>('GetSceneCollectionList'),
-      obs.request<{
-        inputs: Array<{ inputName: string; inputKind: string; unversionedInputKind: string }>;
-      }>('GetInputList'),
-      obs.request<{ inputKinds: string[] }>('GetInputKindList'),
-      obs.request<{
-        baseWidth: number;
-        baseHeight: number;
-        outputWidth: number;
-        outputHeight: number;
-        fpsNumerator: number;
-        fpsDenominator: number;
-      }>('GetVideoSettings'),
-      obs.request<{ obsVersion: string; obsWebSocketVersion: string }>('GetVersion'),
-      obs.request<{ outputActive: boolean }>('GetStreamStatus').catch(() => ({ outputActive: false })),
-      obs
-        .request<{ outputActive: boolean; outputPaused?: boolean }>('GetRecordStatus')
-        .catch(() => ({ outputActive: false, outputPaused: false })),
-    ]);
+  const [
+    sceneList,
+    studioMode,
+    collections,
+    rawInputs,
+    inputKindsRes,
+    filterKindsRes,
+    video,
+    version,
+    streamStatus,
+    recordStatus,
+  ] = await Promise.all([
+    obs.request<{
+      currentProgramSceneName: string;
+      currentPreviewSceneName?: string;
+      scenes: Array<{ sceneName: string; sceneUuid?: string }>;
+    }>('GetSceneList'),
+    obs.request<{ studioModeEnabled: boolean }>('GetStudioModeEnabled'),
+    obs.request<{ currentSceneCollectionName: string; sceneCollections: string[] }>('GetSceneCollectionList'),
+    obs.request<{
+      inputs: Array<{ inputName: string; inputKind: string; unversionedInputKind: string }>;
+    }>('GetInputList'),
+    obs.request<{ inputKinds: string[] }>('GetInputKindList'),
+    obs
+      .request<{ sourceFilterKinds: string[] }>('GetSourceFilterKindList')
+      .catch(() => ({ sourceFilterKinds: [] })),
+    obs.request<{
+      baseWidth: number;
+      baseHeight: number;
+      outputWidth: number;
+      outputHeight: number;
+      fpsNumerator: number;
+      fpsDenominator: number;
+    }>('GetVideoSettings'),
+    obs.request<{ obsVersion: string; obsWebSocketVersion: string }>('GetVersion'),
+    obs.request<{ outputActive: boolean }>('GetStreamStatus').catch(() => ({ outputActive: false })),
+    obs
+      .request<{ outputActive: boolean; outputPaused?: boolean }>('GetRecordStatus')
+      .catch(() => ({ outputActive: false, outputPaused: false })),
+  ]);
 
   const virtualCamStatus = await obs
     .request<{ outputActive: boolean }>('GetVirtualCamStatus')
@@ -151,6 +173,7 @@ export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
     (rawInputs.inputs ?? []).map(async (input) => {
       let volumeDb: number | undefined;
       let muted: boolean | undefined;
+      let filters: ObsFilterInfo[] = [];
       try {
         const vol = await obs.request<{ inputVolumeDb: number }>('GetInputVolume', { inputName: input.inputName });
         volumeDb = Math.round(vol.inputVolumeDb * 100) / 100;
@@ -159,12 +182,31 @@ export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
       } catch {
         // Non-audio input; leave volumeDb and muted undefined
       }
+      try {
+        const filterRes = await obs.request<{
+          filters: Array<{
+            filterName: string;
+            filterKind: string;
+            filterEnabled: boolean;
+            filterSettings?: Record<string, unknown>;
+          }>;
+        }>('GetSourceFilterList', { sourceName: input.inputName });
+        filters = (filterRes.filters ?? []).map((f) => ({
+          filterName: f.filterName,
+          filterKind: f.filterKind,
+          filterEnabled: Boolean(f.filterEnabled),
+          filterSettings: f.filterSettings,
+        }));
+      } catch {
+        filters = [];
+      }
       return {
         inputName: input.inputName,
         inputKind: input.inputKind,
         unversionedInputKind: input.unversionedInputKind,
         volumeDb,
         muted,
+        filters,
       };
     }),
   );
@@ -205,6 +247,7 @@ export async function getObsInventory(obs: ObsClient): Promise<ObsInventory> {
       virtualCam: Boolean(virtualCamStatus.outputActive),
     },
     inputKinds: inputKindsRes.inputKinds ?? [],
+    filterKinds: filterKindsRes.sourceFilterKinds ?? [],
     inputs,
     scenes,
   };

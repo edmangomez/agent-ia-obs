@@ -177,6 +177,12 @@
         return `restore_graphic -> "${action.graphicId}" en "${action.scene}"`;
       case 'output_control':
         return `output_control -> ${action.target}: ${action.action}`;
+      case 'upsert_filter':
+        return `upsert_filter -> "${action.filterName}" (${action.filterKind}) en "${action.source}"`;
+      case 'set_filter_enabled':
+        return `set_filter_enabled -> "${action.filterName}" en "${action.source}" = ${action.enabled}`;
+      case 'remove_filter':
+        return `remove_filter -> "${action.filterName}" de "${action.source}"`;
       default:
         return JSON.stringify(action);
     }
