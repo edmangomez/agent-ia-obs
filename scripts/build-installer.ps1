@@ -52,16 +52,17 @@ if (-not $SkipNativeDll -and -not (Test-Path $DllDest)) {
   $Spec | ConvertTo-Json -Depth 20 | Set-Content $SpecPath
 
   $CmakePath = Join-Path $Template "CMakeLists.txt"
-  (Get-Content $CmakePath -Raw) `
-    .Replace('Widgets Core)', 'Widgets Core Network REQUIRED)') `
-    .Replace('Qt6::Core Qt6::Widgets)', 'Qt6::Core Qt6::Widgets Qt6::Network)') `
-    .Replace('src/plugin-main.c', 'src/agent-ia-obs.cpp') | Set-Content $CmakePath
+  $CmakeText = Get-Content $CmakePath -Raw
+  $CmakeText = $CmakeText.Replace('Widgets Core)', 'Widgets Core Network REQUIRED)')
+  $CmakeText = $CmakeText.Replace('Qt6::Core Qt6::Widgets)', 'Qt6::Core Qt6::Widgets Qt6::Network)')
+  $CmakeText = $CmakeText.Replace('src/plugin-main.c', 'src/agent-ia-obs.cpp')
+  Set-Content $CmakePath $CmakeText
 
   Push-Location $Template
   try {
     cmake --preset windows-x64 -DENABLE_FRONTEND_API=ON -DENABLE_QT=ON
     if ($LASTEXITCODE -ne 0) { throw "CMake configure fallo" }
-    cmake --build --preset windows-x64 --config RelWithDebInfo
+    cmake --build --preset windows-x64
     if ($LASTEXITCODE -ne 0) { throw "CMake build fallo" }
   } finally {
     Pop-Location

@@ -2,6 +2,12 @@
 #include <obs-frontend-api.h>
 
 #ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -30,6 +36,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSpinBox>
+#include <QStringList>
 #include <QTextEdit>
 #include <QTimer>
 #include <QUrl>
@@ -39,7 +46,6 @@
 #include <functional>
 
 OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("agent-ia-obs", "en-US")
 
 MODULE_EXPORT const char *obs_module_name()
 {

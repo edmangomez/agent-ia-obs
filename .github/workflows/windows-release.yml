@@ -108,16 +108,17 @@ jobs:
           $spec | ConvertTo-Json -Depth 20 | Set-Content $specPath
 
           $cmakePath = "$template/CMakeLists.txt"
-          (Get-Content $cmakePath -Raw) `
-            .Replace('Widgets Core)', 'Widgets Core Network REQUIRED)') `
-            .Replace('Qt6::Core Qt6::Widgets)', 'Qt6::Core Qt6::Widgets Qt6::Network)') `
-            .Replace('src/plugin-main.c', 'src/agent-ia-obs.cpp') | Set-Content $cmakePath
+          $cmake = Get-Content $cmakePath -Raw
+          $cmake = $cmake.Replace('Widgets Core)', 'Widgets Core Network REQUIRED)')
+          $cmake = $cmake.Replace('Qt6::Core Qt6::Widgets)', 'Qt6::Core Qt6::Widgets Qt6::Network)')
+          $cmake = $cmake.Replace('src/plugin-main.c', 'src/agent-ia-obs.cpp')
+          Set-Content $cmakePath $cmake
 
           Push-Location $template
           try {
             cmake --preset windows-x64 -DENABLE_FRONTEND_API=ON -DENABLE_QT=ON
             if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
-            cmake --build --preset windows-x64 --config RelWithDebInfo
+            cmake --build --preset windows-x64
             if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
           } finally {
             Pop-Location
