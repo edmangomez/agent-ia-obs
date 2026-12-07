@@ -43,6 +43,7 @@
     cfgObsHost: document.getElementById('cfg-obs-host'),
     cfgObsPort: document.getElementById('cfg-obs-port'),
     cfgObsPassword: document.getElementById('cfg-obs-password'),
+    cfgOcBinary: document.getElementById('cfg-oc-binary'),
     cfgOcAttach: document.getElementById('cfg-oc-attach'),
     cfgOcModel: document.getElementById('cfg-oc-model'),
     cfgOaiUrl: document.getElementById('cfg-oai-url'),
@@ -354,6 +355,7 @@
       els.cfgObsHost.value = cfg.obs.host || '127.0.0.1';
       els.cfgObsPort.value = String(cfg.obs.port || 4455);
       els.cfgObsPassword.value = cfg.obs.password || '';
+      els.cfgOcBinary.value = !cfg.opencode.binary || /^opencode(\.exe)?$/i.test(cfg.opencode.binary) ? '' : cfg.opencode.binary;
       els.cfgOcAttach.value = cfg.opencode.attachUrl || '';
       els.cfgOcModel.value = cfg.opencode.model || '';
       els.cfgOaiUrl.value = cfg.openaiCompat.baseUrl || '';
@@ -387,6 +389,7 @@
             password: els.cfgObsPassword.value,
           },
           opencode: {
+            binary: els.cfgOcBinary.value.trim(),
             attachUrl: els.cfgOcAttach.value.trim(),
             model: els.cfgOcModel.value.trim(),
           },

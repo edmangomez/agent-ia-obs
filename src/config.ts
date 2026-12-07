@@ -74,7 +74,7 @@ export function defaultConfig(): AppConfig {
     opencode: {
       attachUrl: '',
       model: '',
-      binary: 'opencode',
+      binary: '',
     },
     antigravity: {
       lsAddress: '',
@@ -112,10 +112,7 @@ function mergeConfig(base: AppConfig, partial: Partial<AppConfig> | null | undef
     opencode: {
       attachUrl: typeof partial.opencode?.attachUrl === 'string' ? partial.opencode.attachUrl.trim() : base.opencode.attachUrl,
       model: typeof partial.opencode?.model === 'string' ? partial.opencode.model.trim() : base.opencode.model,
-      binary:
-        typeof partial.opencode?.binary === 'string' && partial.opencode.binary.trim()
-          ? partial.opencode.binary.trim()
-          : base.opencode.binary,
+      binary: typeof partial.opencode?.binary === 'string' ? partial.opencode.binary.trim() : base.opencode.binary,
     },
     antigravity: {
       lsAddress:
@@ -156,6 +153,7 @@ function applyEnvOverrides(config: AppConfig): AppConfig {
   if (process.env.OPENAI_BASE_URL) next.openaiCompat.baseUrl = process.env.OPENAI_BASE_URL.trim().replace(/\/+$/, '');
   if (process.env.OPENAI_API_KEY !== undefined) next.openaiCompat.apiKey = process.env.OPENAI_API_KEY;
   if (process.env.OPENAI_MODEL) next.openaiCompat.model = process.env.OPENAI_MODEL.trim();
+  if (process.env.OPENCODE_BINARY !== undefined) next.opencode.binary = process.env.OPENCODE_BINARY.trim();
   return next;
 }
 

@@ -141,8 +141,12 @@
         <fieldset class="settings-group">
           <legend>OpenCode</legend>
           <label class="field">
-            <span>URL del servidor (opcional, para --attach)</span>
-            <input id="cfg-oc-attach" type="url" placeholder="http://127.0.0.1:4096" />
+            <span>Binario / ejecutable (opcional)</span>
+            <input id="cfg-oc-binary" type="text" placeholder="Automático (PATH u OpenCode Desktop)" />
+          </label>
+          <label class="field">
+            <span>URL del servidor (opcional; dejar vacío con OpenCode Desktop v2+)</span>
+            <input id="cfg-oc-attach" type="url" placeholder="Dejar vacío en OpenCode Desktop v2+ (o http://127.0.0.1:4096)" />
           </label>
           <label class="field">
             <span>Modelo (opcional, ej. anthropic/claude-sonnet-4)</span>

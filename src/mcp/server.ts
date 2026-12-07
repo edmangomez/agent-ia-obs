@@ -31,7 +31,7 @@ function errorResponse(err: unknown) {
 async function main() {
   const server = new McpServer({
     name: 'agent-ia-obs',
-    version: '0.2.0',
+    version: '0.2.1',
   });
 
   const graphicsStore = new GraphicsStore(getGraphicsDir());

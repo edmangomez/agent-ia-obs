@@ -203,8 +203,16 @@ public:
 			auto *obsPass = new QLineEdit(obsObj.value(QStringLiteral("password")).toString(), dialog);
 			obsPass->setEchoMode(QLineEdit::Password);
 
+			const QString storedOcBinary = ocObj.value(QStringLiteral("binary")).toString().trimmed();
+			auto *ocBinary = new QLineEdit(
+				storedOcBinary.compare(QStringLiteral("opencode"), Qt::CaseInsensitive) == 0 ||
+						storedOcBinary.compare(QStringLiteral("opencode.exe"), Qt::CaseInsensitive) == 0
+					? QString()
+					: storedOcBinary,
+				dialog);
+			ocBinary->setPlaceholderText(QStringLiteral("Automatico (PATH u OpenCode Desktop)"));
 			auto *ocAttach = new QLineEdit(ocObj.value(QStringLiteral("attachUrl")).toString(), dialog);
-			ocAttach->setPlaceholderText(QStringLiteral("http://127.0.0.1:4096"));
+			ocAttach->setPlaceholderText(QStringLiteral("Opcional (dejar vacio en OpenCode Desktop v2+)"));
 			auto *ocModel = new QLineEdit(ocObj.value(QStringLiteral("model")).toString(), dialog);
 			ocModel->setPlaceholderText(QStringLiteral("provider/model"));
 
@@ -220,7 +228,8 @@ public:
 			form->addRow(QStringLiteral("OBS WebSocket Host:"), obsHost);
 			form->addRow(QStringLiteral("OBS WebSocket Puerto:"), obsPort);
 			form->addRow(QStringLiteral("OBS WebSocket Contrasena:"), obsPass);
-			form->addRow(QStringLiteral("OpenCode Attach URL:"), ocAttach);
+			form->addRow(QStringLiteral("OpenCode Binario (opcional):"), ocBinary);
+			form->addRow(QStringLiteral("OpenCode Server URL (vacio en v2+):"), ocAttach);
 			form->addRow(QStringLiteral("OpenCode Modelo:"), ocModel);
 			form->addRow(QStringLiteral("OpenAI/Ollama URL:"), oaiUrl);
 			form->addRow(QStringLiteral("OpenAI/Ollama Modelo:"), oaiModel);
@@ -246,7 +255,7 @@ public:
 			layout->addLayout(btnRow);
 
 			QObject::connect(cancelBtn, &QPushButton::clicked, dialog, &QDialog::reject);
-			QObject::connect(saveBtn, &QPushButton::clicked, dialog, [this, dialog, obsHost, obsPort, obsPass, ocAttach, ocModel, oaiUrl, oaiModel, oaiKey, agAddr, agToken] {
+			QObject::connect(saveBtn, &QPushButton::clicked, dialog, [this, dialog, obsHost, obsPort, obsPass, ocBinary, ocAttach, ocModel, oaiUrl, oaiModel, oaiKey, agAddr, agToken] {
 				QJsonObject payload{
 					{QStringLiteral("provider"), providerCombo_->currentData().toString()},
 					{QStringLiteral("obs"), QJsonObject{
@@ -255,6 +264,7 @@ public:
 						{QStringLiteral("password"), obsPass->text()}
 					}},
 					{QStringLiteral("opencode"), QJsonObject{
+						{QStringLiteral("binary"), ocBinary->text().trimmed()},
 						{QStringLiteral("attachUrl"), ocAttach->text().trimmed()},
 						{QStringLiteral("model"), ocModel->text().trimmed()}
 					}},
