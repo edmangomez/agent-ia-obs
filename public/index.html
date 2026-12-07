@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent IA OBS</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="brand-title">Agent IA OBS</span>
+        <span id="obs-badge" class="status-pill status-idle">OBS: comprobando</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="refresh-btn" class="btn btn-secondary" type="button" title="Actualizar estado de OBS">
+          Actualizar
+        </button>
+        <button id="settings-btn" class="btn btn-secondary" type="button">
+          Ajustes
+        </button>
+      </div>
+    </header>
+
+    <section class="telemetry-bar" aria-label="Estado actual de OBS">
+      <div class="telemetry-item">
+        <span class="telemetry-label">Modo Estudio</span>
+        <span id="studio-value" class="telemetry-value">Sin datos</span>
+      </div>
+      <div class="telemetry-item">
+        <span class="telemetry-label">Previo</span>
+        <span id="preview-value" class="telemetry-value telemetry-preview">Sin datos</span>
+      </div>
+      <div class="telemetry-item">
+        <span class="telemetry-label">Programa</span>
+        <span id="program-value" class="telemetry-value telemetry-program">Sin datos</span>
+      </div>
+    </section>
+
+    <section class="provider-bar" aria-label="Proveedor de IA">
+      <label class="field-inline" for="provider-select">
+        <span class="field-label">Agente</span>
+        <select id="provider-select" class="select-control">
+          <option value="opencode">OpenCode</option>
+          <option value="antigravity">Antigravity</option>
+          <option value="openai-compat">OpenAI-Compat / Ollama</option>
+        </select>
+      </label>
+      <span id="provider-health" class="provider-detail">Comprobando proveedor...</span>
+    </section>
+
+    <main id="chat-feed" class="chat-feed" aria-live="polite">
+      <div id="empty-state" class="empty-state">
+        <h2>Controla OBS en lenguaje natural</h2>
+        <p>Describe escenas, encuadres, ajustes de audio o grafismos animados. Las propuestas se validan antes de tocar Programa.</p>
+        <div class="quick-prompts">
+          <button class="chip-btn" type="button" data-prompt="Activa el Modo Estudio y lista las escenas disponibles.">
+            Activar Modo Estudio y listar escenas
+          </button>
+          <button class="chip-btn" type="button" data-prompt="Crea una escena llamada Entrevista, anade un rotulo animado en grafismo-invitado para el invitado y dejala en Previo.">
+            Crear escena Entrevista con rotulo
+          </button>
+          <button class="chip-btn" type="button" data-prompt="Revisa la captura del Previo actual y dime si hay recortes o problemas de legibilidad.">
+            Revisar Previo con captura
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <section id="proposal-panel" class="proposal-panel hidden" aria-label="Propuesta de acciones">
+      <div class="proposal-header">
+        <strong>Acciones propuestas</strong>
+        <span id="proposal-count" class="count-badge">0</span>
+      </div>
+      <ol id="proposal-list" class="proposal-list"></ol>
+      <div id="proposal-alerts" class="proposal-alerts hidden"></div>
+      <label id="program-override-wrap" class="checkbox-row hidden">
+        <input id="program-override-check" type="checkbox" />
+        <span>Autorizar cambios sobre la escena en Programa</span>
+      </label>
+      <div class="proposal-actions">
+        <button id="apply-btn" class="btn btn-primary" type="button">Aplicar en OBS</button>
+        <button id="discard-btn" class="btn btn-ghost" type="button">Descartar</button>
+      </div>
+    </section>
+
+    <section id="preview-drawer" class="preview-drawer hidden" aria-label="Captura de Previo">
+      <div class="preview-header">
+        <span id="preview-title">Captura de Previo</span>
+        <button id="close-preview-btn" class="btn btn-ghost btn-sm" type="button">Cerrar</button>
+      </div>
+      <img id="preview-img" alt="Captura actual de OBS" />
+    </section>
+
+    <footer class="composer">
+      <div class="composer-tools">
+        <label class="checkbox-row">
+          <input id="include-preview-check" type="checkbox" />
+          <span>Adjuntar captura de Previo</span>
+        </label>
+        <button id="snap-btn" class="btn btn-ghost btn-sm" type="button">Ver captura</button>
+      </div>
+      <form id="chat-form" class="composer-form">
+        <textarea
+          id="prompt-input"
+          rows="2"
+          placeholder="Escribe una orden para OBS (Enter para enviar, Shift+Enter para salto)..."
+          aria-label="Orden para OBS"
+        ></textarea>
+        <button id="send-btn" class="btn btn-primary" type="submit">Enviar</button>
+      </form>
+    </footer>
+  </div>
+
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settings-title">Ajustes de conexion</h2>
+        <button id="close-settings-btn" class="btn btn-ghost btn-sm" type="button" aria-label="Cerrar ajustes">Cerrar</button>
+      </div>
+      <form id="settings-form" class="modal-body">
+        <fieldset class="settings-group">
+          <legend>OBS WebSocket v5</legend>
+          <div class="grid-2">
+            <label class="field">
+              <span>Host</span>
+              <input id="cfg-obs-host" type="text" required />
+            </label>
+            <label class="field">
+              <span>Puerto</span>
+              <input id="cfg-obs-port" type="number" min="1" max="65535" required />
+            </label>
+          </div>
+          <label class="field">
+            <span>Contrasena (deja ******** para mantener la guardada)</span>
+            <input id="cfg-obs-password" type="password" autocomplete="off" />
+          </label>
+        </fieldset>
+
+        <fieldset class="settings-group">
+          <legend>OpenCode</legend>
+          <label class="field">
+            <span>URL del servidor (opcional, para --attach)</span>
+            <input id="cfg-oc-attach" type="url" placeholder="http://127.0.0.1:4096" />
+          </label>
+          <label class="field">
+            <span>Modelo (opcional, ej. anthropic/claude-sonnet-4)</span>
+            <input id="cfg-oc-model" type="text" placeholder="provider/model" />
+          </label>
+        </fieldset>
+
+        <fieldset class="settings-group">
+          <legend>OpenAI-Compatible / Ollama</legend>
+          <label class="field">
+            <span>Base URL</span>
+            <input id="cfg-oai-url" type="url" placeholder="http://127.0.0.1:11434/v1" />
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Modelo</span>
+              <input id="cfg-oai-model" type="text" placeholder="qwen2.5vl:7b" />
+            </label>
+            <label class="field">
+              <span>API Key (opcional)</span>
+              <input id="cfg-oai-key" type="password" autocomplete="off" />
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="settings-group">
+          <legend>Antigravity</legend>
+          <p class="helper-text">
+            Antigravity controla OBS directamente mediante MCP. Si ademas quieres lanzar conversaciones desde este dock, indica su direccion local:
+          </p>
+          <div class="grid-2">
+            <label class="field">
+              <span>LS Address</span>
+              <input id="cfg-ag-address" type="text" placeholder="127.0.0.1:xxxxx" />
+            </label>
+            <label class="field">
+              <span>CSRF Token</span>
+              <input id="cfg-ag-token" type="password" autocomplete="off" />
+            </label>
+          </div>
+          <div class="mcp-box">
+            <div class="mcp-box-head">
+              <span>Servidor MCP local</span>
+              <button id="copy-mcp-btn" class="btn btn-secondary btn-sm" type="button">Copiar JSON MCP</button>
+            </div>
+            <pre id="mcp-snippet"></pre>
+          </div>
+        </fieldset>
+
+        <div id="settings-feedback" class="settings-feedback hidden"></div>
+        <div class="modal-footer">
+          <button type="button" id="cancel-settings-btn" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" id="save-settings-btn" class="btn btn-primary">Guardar ajustes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

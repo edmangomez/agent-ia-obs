@@ -1,0 +1,188 @@
+name: Windows Installer (Agent IA OBS)
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+    paths:
+      - '.github/workflows/windows-release.yml'
+      - 'src/**'
+      - 'public/**'
+      - 'native/**'
+      - 'installer/**'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version del instalador (ej. 0.1.0)'
+        required: false
+        default: '0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    runs-on: windows-2022
+    env:
+      NODE_VERSION: 24.11.1
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.inputs.version }}"
+          if (-not $v -and "${{ github.ref_type }}" -eq "tag") {
+            $v = "${{ github.ref_name }}".TrimStart('v')
+          }
+          if (-not $v) {
+            $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+            $v = $pkg.version
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Build and test TypeScript backend & MCP
+        shell: pwsh
+        run: |
+          npm install
+          if ($LASTEXITCODE -ne 0) { throw "npm install failed" }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw "npm run build failed" }
+          npm test
+          if ($LASTEXITCODE -ne 0) { throw "npm test failed" }
+          npm prune --omit=dev
+          if ($LASTEXITCODE -ne 0) { throw "npm prune failed" }
+
+      - name: Stage payload and bundled Node.js runtime
+        shell: pwsh
+        run: |
+          $base = "https://nodejs.org/dist/v$env:NODE_VERSION"
+          $payload = "installer/payload"
+          $runtime = "$payload/runtime"
+          New-Item -ItemType Directory -Force $runtime | Out-Null
+
+          Invoke-WebRequest "$base/SHASUMS256.txt" -OutFile "$env:RUNNER_TEMP/SHASUMS256.txt"
+          $zip = "node-v$env:NODE_VERSION-win-x64.zip"
+          $line = Get-Content "$env:RUNNER_TEMP/SHASUMS256.txt" | Where-Object { $_.EndsWith("  $zip") }
+          if (-not $line) { throw "Node checksum missing for $zip" }
+          Invoke-WebRequest "$base/$zip" -OutFile "$env:RUNNER_TEMP/$zip"
+          if ((Get-FileHash "$env:RUNNER_TEMP/$zip").Hash -ine ($line -split '\s+')[0]) {
+            throw "Node checksum mismatch"
+          }
+          Expand-Archive "$env:RUNNER_TEMP/$zip" "$env:RUNNER_TEMP/node"
+          $nodeDir = "$env:RUNNER_TEMP/node/node-v$env:NODE_VERSION-win-x64"
+          Copy-Item "$nodeDir/node.exe" "$runtime/node.exe"
+          Copy-Item "$nodeDir/LICENSE" "$runtime/LICENSE.txt"
+
+          Copy-Item package.json, start-windows.cmd, README.md, opencode.example.json, antigravity-mcp.example.json -Destination $payload
+          Copy-Item dist, public, node_modules -Destination $payload -Recurse
+
+      - name: Build native OBS plugin (agent-ia-obs.dll)
+        shell: pwsh
+        run: |
+          $template = "$env:RUNNER_TEMP/obs-plugin-template"
+          git clone https://github.com/obsproject/obs-plugintemplate.git $template
+          if ($LASTEXITCODE -ne 0) { throw "OBS template clone failed" }
+          git -C $template checkout 3e7d7ac3b5342cd7d9b88890b9c70b472d1520fc
+          if ($LASTEXITCODE -ne 0) { throw "OBS template checkout failed" }
+
+          Copy-Item native/plugin.cpp "$template/src/agent-ia-obs.cpp"
+
+          $specPath = "$template/buildspec.json"
+          $spec = Get-Content $specPath -Raw | ConvertFrom-Json
+          $spec.name = 'agent-ia-obs'
+          $spec.displayName = 'Agent IA OBS'
+          $spec.version = '${{ steps.ver.outputs.version }}'
+          $spec.author = 'Agent IA OBS'
+          $spec.website = 'https://github.com/${{ github.repository }}'
+          $spec | ConvertTo-Json -Depth 20 | Set-Content $specPath
+
+          $cmakePath = "$template/CMakeLists.txt"
+          (Get-Content $cmakePath -Raw) `
+            .Replace('Widgets Core)', 'Widgets Core Network REQUIRED)') `
+            .Replace('Qt6::Core Qt6::Widgets)', 'Qt6::Core Qt6::Widgets Qt6::Network)') `
+            .Replace('src/plugin-main.c', 'src/agent-ia-obs.cpp') | Set-Content $cmakePath
+
+          Push-Location $template
+          try {
+            cmake --preset windows-x64 -DENABLE_FRONTEND_API=ON -DENABLE_QT=ON
+            if ($LASTEXITCODE -ne 0) { throw "CMake configure failed" }
+            cmake --build --preset windows-x64 --config RelWithDebInfo
+            if ($LASTEXITCODE -ne 0) { throw "CMake build failed" }
+          } finally {
+            Pop-Location
+          }
+
+          $dll = Get-ChildItem "$template/build_x64" -Filter agent-ia-obs.dll -Recurse | Select-Object -First 1
+          if (-not $dll) { throw "agent-ia-obs.dll was not produced" }
+          Copy-Item $dll.FullName installer/agent-ia-obs.dll
+
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup install failed" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.ver.outputs.version }}" installer/AgentIAOBS.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Smoke test installed application
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem release/*Setup.exe | Select-Object -First 1).FullName
+          $target = "$env:RUNNER_TEMP\Agent IA OBS Smoke"
+          $install = Start-Process $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"") -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited with $($install.ExitCode)" }
+
+          if (-not (Test-Path "$env:ProgramData\obs-studio\plugins\agent-ia-obs\bin\64bit\agent-ia-obs.dll")) {
+            throw "OBS plugin DLL was not installed into ProgramData"
+          }
+
+          $server = Start-Process "$target\runtime\node.exe" -WorkingDirectory $target -ArgumentList "dist/src/server/index.js" -PassThru
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 20 -and -not $ready; $i++) {
+              try {
+                $health = Invoke-RestMethod 'http://127.0.0.1:47832/api/health' -TimeoutSec 2
+                $ready = $health.ok -and ($health.appName -eq 'Agent IA OBS')
+              } catch {
+                Start-Sleep -Milliseconds 500
+              }
+            }
+            if (-not $ready) { throw "Installed Agent IA OBS server did not respond healthy" }
+          } finally {
+            Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
+          }
+
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release/*Setup.exe | Select-Object -First 1
+          $hashFile = "$($setup.FullName).sha256"
+          "$((Get-FileHash $setup.FullName).Hash.ToLowerInvariant())  $($setup.Name)" | Set-Content $hashFile -Encoding ascii
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-ia-obs-windows-installer
+          path: |
+            release/*Setup.exe
+            release/*Setup.exe.sha256
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release/*Setup.exe | Select-Object -First 1
+          $hashFile = "$($setup.FullName).sha256"
+          gh release create "${{ github.ref_name }}" $setup.FullName $hashFile --target "$env:GITHUB_SHA" --latest --title "Agent IA OBS ${{ steps.ver.outputs.version }}" --notes-file installer/release-notes.md
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed" }

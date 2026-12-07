@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent IA OBS Graphic</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    #graphic-error {
+      display: none;
+      padding: 16px;
+      font-family: system-ui, sans-serif;
+      color: #fecaca;
+      background: rgba(127, 29, 29, 0.85);
+      border-radius: 6px;
+      margin: 16px;
+    }
+  </style>
+  <style id="graphic-style"></style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="graphic-error"></div>
+  <script>
+    (async function () {
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      const id = decodeURIComponent(parts[parts.length - 1] || '');
+      const stage = document.getElementById('stage');
+      const styleEl = document.getElementById('graphic-style');
+      const errorEl = document.getElementById('graphic-error');
+
+      if (!id) {
+        errorEl.textContent = 'Falta el ID del grafismo.';
+        errorEl.style.display = 'block';
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/graphics/' + encodeURIComponent(id), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const record = await res.json();
+        const g = record.current;
+        document.title = g.title || id;
+        styleEl.textContent = g.css || '';
+        stage.innerHTML = g.html || '';
+
+        if (g.js && g.js.trim()) {
+          const fn = new Function('stage', 'graphic', g.js);
+          fn(stage, g);
+        }
+      } catch (err) {
+        errorEl.textContent = 'No se pudo cargar el grafismo "' + id + '": ' + (err && err.message ? err.message : err);
+        errorEl.style.display = 'block';
+      }
+    })();
+  </script>
+</body>
+</html>

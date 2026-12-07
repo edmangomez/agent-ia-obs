@@ -1,0 +1,14 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "agent-ia-obs": {
+      "type": "local",
+      "command": ["node", "c:/proyectos/live agent/dist/src/mcp/server.js"],
+      "enabled": true,
+      "environment": {
+        "OBS_WS_HOST": "127.0.0.1",
+        "OBS_WS_PORT": "4455"
+      }
+    }
+  }
+}

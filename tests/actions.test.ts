@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { validateActions, type ObsAction } from '../src/obs/actions.js';
+import type { ObsInventory } from '../src/obs/inventory.js';
+
+function makeInventory(overrides: Partial<ObsInventory> = {}): ObsInventory {
+  return {
+    obsVersion: '31.0.0',
+    websocketVersion: '5.5.0',
+    studioModeEnabled: true,
+    currentProgramSceneName: 'Programa Principal',
+    currentPreviewSceneName: 'Entrevista',
+    currentSceneCollectionName: 'Default',
+    sceneCollections: ['Default'],
+    video: {
+      baseWidth: 1920,
+      baseHeight: 1080,
+      outputWidth: 1920,
+      outputHeight: 1080,
+      fpsNumerator: 60,
+      fpsDenominator: 1,
+    },
+    outputs: {
+      streaming: false,
+      recording: false,
+      recordingPaused: false,
+      virtualCam: false,
+    },
+    inputKinds: ['text_gdiplus_v3', 'color_source_v3', 'browser_source'],
+    inputs: [],
+    scenes: [
+      { sceneName: 'Programa Principal', items: [] },
+      { sceneName: 'Entrevista', items: [] },
+    ],
+    ...overrides,
+  };
+}
+
+test('permite editar una escena que esta en Previo en Modo Estudio', () => {
+  const actions: ObsAction[] = [
+    { kind: 'create_text', scene: 'Entrevista', source: 'Rotulo', text: 'Hola mundo' },
+    { kind: 'set_preview_scene', scene: 'Entrevista' },
+  ];
+  const result = validateActions(actions, makeInventory());
+  assert.equal(result.valid, true);
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.requiresProgramOverride, false);
+});
+
+test('bloquea editar la escena actualmente en Programa cuando Modo Estudio esta activo', () => {
+  const actions: ObsAction[] = [
+    { kind: 'create_text', scene: 'Programa Principal', source: 'Aviso', text: 'En vivo' },
+  ];
+  const result = validateActions(actions, makeInventory());
+  assert.equal(result.valid, false);
+  assert.equal(result.requiresProgramOverride, true);
+  assert.match(result.errors[0], /Programa/);
+});
+
+test('permite mutar Programa cuando allowProgramMutation esta activo', () => {
+  const actions: ObsAction[] = [
+    { kind: 'set_program_scene', scene: 'Entrevista' },
+  ];
+  const blocked = validateActions(actions, makeInventory());
+  assert.equal(blocked.valid, false);
+  assert.equal(blocked.requiresProgramOverride, true);
+
+  const allowed = validateActions(actions, makeInventory(), { allowProgramMutation: true });
+  assert.equal(allowed.valid, true);
+});
+
+test('bloquea cambios de video cuando hay emision o grabacion activa', () => {
+  const actions: ObsAction[] = [
+    { kind: 'set_video_settings', outputWidth: 1280, outputHeight: 720 },
+  ];
+  const result = validateActions(
+    actions,
+    makeInventory({
+      outputs: { streaming: true, recording: false, recordingPaused: false, virtualCam: false },
+    }),
+  );
+  assert.equal(result.valid, false);
+  assert.match(result.errors[0], /emision o grabacion activa/);
+});
+
+test('rechaza volumen fuera de rango permitido', () => {
+  const actions: ObsAction[] = [
+    { kind: 'set_audio_volume', source: 'Mic', volumeDb: 35 },
+  ];
+  const result = validateActions(actions, makeInventory());
+  assert.equal(result.valid, false);
+});

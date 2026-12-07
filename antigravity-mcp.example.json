@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "agent-ia-obs": {
+      "command": "node",
+      "args": ["c:/proyectos/live agent/dist/src/mcp/server.js"],
+      "env": {
+        "OBS_WS_HOST": "127.0.0.1",
+        "OBS_WS_PORT": "4455"
+      }
+    }
+  }
+}

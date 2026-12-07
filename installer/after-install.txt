@@ -1,0 +1,17 @@
+Agent IA OBS se ha instalado correctamente.
+
+Pasos siguientes:
+
+1. Abre OBS Studio (cierralo primero si ya estaba abierto para que cargue el plugin).
+2. Activa el servidor WebSocket en OBS:
+   Herramientas -> Ajustes del servidor WebSocket (puerto 4455).
+3. Abre Herramientas -> Agent IA OBS: conexion para introducir tu contrasena de OBS
+   y configurar OpenCode, Antigravity o tu modelo compatible con OpenAI/Ollama.
+4. Abre Paneles -> Agent IA OBS para usar el panel nativo dentro de OBS.
+   (El plugin inicia el backend local automaticamente; tambien puedes abrir
+   http://127.0.0.1:47832/ en un navegador o Panel de navegador personalizado).
+
+Conectar Antigravity / OpenCode por MCP:
+- Revisa los archivos de ejemplo opencode.example.json y antigravity-mcp.example.json
+  en la carpeta de instalacion, apuntando a:
+  <carpeta de instalacion>\dist\src\mcp\server.js
